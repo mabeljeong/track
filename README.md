@@ -30,12 +30,14 @@ the tasks, shows you the changes, and saves only after you say yes.
 - Automatic updates: the SessionStart and Stop hooks in `~/.claude/settings.json` run
   `track hook`. Remove those two entries to turn them off.
 
-## Install on another computer
+## Install
 
-    git clone https://github.com/mabeljeong/track.git ~/USF/track
+This puts it in `~/track`. Any folder works; just change the path in each line.
+
+    git clone https://github.com/mabeljeong/track.git ~/track
     mkdir -p ~/.local/bin ~/.claude/skills/track
-    ln -s ~/USF/track/track.py ~/.local/bin/track
-    cp ~/USF/track/skill/SKILL.md ~/.claude/skills/track/
+    ln -s ~/track/track.py ~/.local/bin/track
+    cp ~/track/skill/SKILL.md ~/.claude/skills/track/
 
 `~/.local/bin` must be on your PATH. For automatic updates, merge this into
 `~/.claude/settings.json`, keeping any settings already there:
@@ -43,8 +45,8 @@ the tasks, shows you the changes, and saves only after you say yes.
 ```json
 {
   "hooks": {
-    "SessionStart": [{"hooks": [{"type": "command", "command": "\"$HOME/USF/track/track.py\" hook", "timeout": 20}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "\"$HOME/USF/track/track.py\" hook", "timeout": 20}]}]
+    "SessionStart": [{"hooks": [{"type": "command", "command": "\"$HOME/.local/bin/track\" hook", "timeout": 20}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "\"$HOME/.local/bin/track\" hook", "timeout": 20}]}]
   }
 }
 ```
