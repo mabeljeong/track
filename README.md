@@ -46,3 +46,7 @@ the tasks, shows you the changes, and saves only after you say yes.
 ```
 
 `skill/SKILL.md` is a copy of Claude's instructions. If you edit one, copy it over the other.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
