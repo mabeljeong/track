@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasks</title>
+<style>
+:root { color-scheme: light dark;
+  --bg:#f7f8f9; --panel:#fff; --ink:#1d2327; --soft:#5a656d; --line:#d8dde1; --edge:#7b868e; --focus:#1f5fbf;
+  --done:#c3e6cb; --doing:#ffe08a; --ready:#b5d6f6; --blocked:#e4e7e9; }
+@media (prefers-color-scheme: dark) { :root {
+  --bg:#15191c; --panel:#1e2428; --ink:#e8ecee; --soft:#a3aeb5; --line:#353e44; --edge:#8a959c; --focus:#8fc0ff;
+  --done:#285a38; --doing:#6f5710; --ready:#1f4f7d; --blocked:#343c41; } }
+* { box-sizing:border-box }
+body { margin:0; min-height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,sans-serif }
+header { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:baseline; padding:14px 20px; border-bottom:1px solid var(--line) }
+h1 { font-size:18px; margin:0 } h2 { font-size:18px; line-height:1.3; margin:0 0 8px } h3 { font-size:13px; color:var(--soft); margin:18px 0 4px }
+#counts { display:flex; flex-wrap:wrap; gap:4px 16px }
+#counts span::before, .state::before { content:""; display:inline-block; width:12px; height:12px; margin-right:6px; border-radius:3px; border:1px solid var(--edge); background:var(--c); vertical-align:-1px }
+.done{--c:var(--done)} .doing{--c:var(--doing)} .ready{--c:var(--ready)} .blocked{--c:var(--blocked)}
+#error { padding:10px 20px; background:#b3261e; color:#fff; white-space:pre-wrap }
+main { flex:1; display:flex; min-height:0 }
+#graph { flex:1; min-width:0; overflow:auto; padding:20px }
+#graph svg { display:block; width:100%; height:auto; min-width:820px; max-width:1500px }
+aside { width:340px; padding:20px; background:var(--panel); border-left:1px solid var(--line); overflow-wrap:anywhere }
+aside ul { list-style:none; margin:0; padding:0 } aside p { margin:0; white-space:pre-line }
+aside li button { font:inherit; color:var(--focus); background:none; border:0; padding:3px 0; text-align:left; cursor:pointer; text-decoration:underline }
+code { font-size:13px } .soft { color:var(--soft) }
+nav { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-left:auto }
+nav button { font:inherit; color:var(--ink); background:none; border:1px solid var(--line); border-radius:6px; padding:3px 12px; cursor:pointer }
+nav button[aria-pressed=true] { background:var(--ready); border-color:var(--edge) }
+nav label { margin-right:8px }
+#timeline { flex:1; min-width:0; overflow:auto; padding:8px 24px 24px }
+#timeline ul { list-style:none; margin:0; padding:0 0 0 16px; border-left:3px solid var(--done) }
+#timeline li button { font:inherit; color:var(--ink); background:none; border:0; border-radius:4px; padding:4px 6px; text-align:left; cursor:pointer }
+#timeline li button:hover, #timeline li button.on { background:var(--ready) }
+[hidden] { display:none !important }
+.node { cursor:pointer } .node path, .node polygon { fill:var(--c); stroke:var(--edge) } .node text { fill:var(--ink); font-family:system-ui,sans-serif }
+.edge path { stroke:var(--edge) } .edge polygon { fill:var(--edge); stroke:var(--edge) }
+.node:hover path, .node.on path { stroke:var(--focus); stroke-width:3 }
+.node:focus { outline:none } .node:focus-visible path { stroke:var(--focus); stroke-width:4 }
+button:focus-visible { outline:2px solid var(--focus) }
+@media (min-width:801px) { body { height:100vh } aside { overflow:auto } }
+@media (max-width:800px) { main { flex-direction:column } aside { width:auto; border-left:0; border-top:1px solid var(--line) } }
+</style>
+</head>
+<body>
+<header><h1 id="project">Tasks</h1><div id="counts"></div>
+<nav><label id="alltoggle"><input type="checkbox" id="all"> Show old finished tasks</label>
+<button id="tab-graph" aria-pressed="true">Graph</button><button id="tab-timeline" aria-pressed="false">Timeline</button></nav></header>
+<div id="error" role="alert" hidden></div>
+<main><div id="graph"></div><div id="timeline" hidden></div><aside id="panel" aria-live="polite"></aside></main>
+<script>
+const $ = id => document.getElementById(id);
+const STATES = { doing:"In progress", ready:"Ready", blocked:"Blocked", done:"Done" };
+let data = null, version = null, selected = null;
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function links(panel, heading, ids) {
+  if (!ids.length) return;
+  const ul = el("ul");
+  for (const id of ids) {
+    const b = el("button", data.tasks[id].title), li = el("li");
+    b.onclick = () => select(id);
+    li.append(b, " ", el("span", STATES[data.tasks[id].state].toLowerCase(), "soft"));
+    ul.append(li);
+  }
+  panel.append(el("h3", heading), ul);
+}
+function select(id) {
+  selected = id;
+  document.querySelectorAll(".node").forEach(n => n.classList.toggle("on", n.id === "task-" + id));
+  document.querySelectorAll("#timeline li button").forEach(b => b.classList.toggle("on", b.dataset.id === id));
+  const panel = $("panel"), t = data.tasks[id];
+  panel.replaceChildren();
+  if (!t) { panel.append(el("p", "Click a task to see its notes.", "soft")); return; }
+  panel.append(el("h2", t.title), el("div", STATES[t.state], "state " + t.state));
+  if (t.done_on) panel.append(el("h3", "Finished"), el("p", day(t.done_on)));
+  // Numbered notes such as "1) ... 2) ..." read better one per line.
+  if (t.note) panel.append(el("h3", "Notes"), el("p", t.note.replace(/ (?=\d+\) )/g, "\n")));
+  links(panel, "Needs", t.needs);
+  links(panel, "Needed by", t.needed_by);
+  if (t.log.length) {
+    const ul = el("ul");
+    t.log.forEach(line => ul.append(el("li", line)));
+    panel.append(el("h3", "History"), ul);
+  }
+  panel.append(el("h3", "Task id"), el("code", id));
+}
+function day(iso) {
+  return new Date(iso + "T12:00").toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" });
+}
+function show(tab) {
+  for (const t of ["graph", "timeline"]) {
+    $(t).hidden = t !== tab;
+    $("tab-" + t).setAttribute("aria-pressed", t === tab);
+  }
+  $("alltoggle").hidden = tab !== "graph";
+}
+function drawTimeline() {
+  const days = {};
+  for (const [id, t] of Object.entries(data.tasks))
+    if (t.state === "done") (days[t.done_on] ??= []).push(id);
+  const box = $("timeline");
+  box.replaceChildren();
+  // Oldest first; tasks without a date go last.
+  for (const d of Object.keys(days).sort((a, b) => (a || "9").localeCompare(b || "9"))) {
+    const ul = el("ul");
+    for (const id of days[d]) {
+      const li = el("li"), b = el("button", data.tasks[id].title);
+      b.dataset.id = id;
+      b.onclick = () => select(id);
+      li.append(b);
+      ul.append(li);
+    }
+    box.append(el("h3", d ? day(d) : "No date"), ul);
+  }
+  if (!Object.keys(days).length) box.append(el("p", "Nothing finished yet.", "soft"));
+}
+function draw() {
+  $("project").textContent = document.title = data.project + " tasks";
+  $("counts").replaceChildren(...Object.keys(STATES).map(s =>
+    el("span", STATES[s] + " " + Object.values(data.tasks).filter(t => t.state === s).length, s)));
+  drawTimeline();
+  $("graph").innerHTML = $("all").checked ? data.svg_all : data.svg;
+  $("graph").querySelectorAll("title").forEach(t => t.remove());
+  document.querySelectorAll(".node").forEach(n => {
+    const id = n.id.slice(5);
+    n.setAttribute("tabindex", 0);
+    n.setAttribute("role", "button");
+    n.setAttribute("aria-label", data.tasks[id].title + ", " + STATES[data.tasks[id].state]);
+    n.onclick = () => select(id);
+    n.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id); } };
+  });
+  select(selected);
+}
+async function refresh() {
+  let error = "";
+  try {
+    const d = await (await fetch("/data")).json();
+    if (d.error) error = d.error;
+    else if (d.version !== version) { data = d; version = d.version; draw(); }
+  } catch { error = "Not updating: track view has stopped. Run it again in the terminal."; }
+  if ($("error").textContent !== error) $("error").textContent = error;
+  $("error").hidden = !error;
+  setTimeout(refresh, 2000);
+}
+$("tab-graph").onclick = () => show("graph");
+$("tab-timeline").onclick = () => show("timeline");
+$("all").onchange = draw;
+refresh();
+</script>
+</body>
+</html>
