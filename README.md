@@ -2,6 +2,10 @@
 
 A small task tracker with a dependency graph. Needs Python 3.11+, and Graphviz for `track graph`.
 
+![Task graph with one task selected and its notes on the right](docs/graph.png)
+
+![Timeline of finished tasks by date](docs/timeline.png)
+
 In Claude Code, describe your work in plain words (or type `/track` first). Claude drafts
 the tasks, shows you the changes, and saves only after you say yes.
 
